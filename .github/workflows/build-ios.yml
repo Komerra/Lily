@@ -1,1 +1,58 @@
 
+name: Build Lily iPad IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout Lily
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          echo "PRODUCT_BUNDLE_IDENTIFIER = com.lily.ipad" > Local.xcconfig
+          chmod +x build-rust.sh
+          xcodegen generate
+
+      - name: Build Lily
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project Lily.xcodeproj \
+            -scheme Lily \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Create IPA
+        run: |
+          mkdir -p Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/Lily.app Payload/
+          zip -qr Lily.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lily-iPad
+          path: Lily.ipa
